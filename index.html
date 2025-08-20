@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Healthbuddy - AI Healthcare Chatbot</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: Arial, sans-serif; }
+    .chat-container { height: 60vh; overflow-y: auto; }
+    .typing { font-size: 12px; color: gray; margin-left: 10px; }
+  </style>
+</head>
+<body class="bg-gray-100 flex flex-col items-center justify-center min-h-screen">
+  <div class="bg-white shadow-xl rounded-2xl w-full max-w-2xl p-6">
+    <h1 class="text-2xl font-bold text-center text-blue-600 mb-4">👨‍⚕️ Healthbuddy</h1>
+    <div id="chat" class="chat-container bg-gray-50 p-4 rounded-xl mb-4"></div>
+
+    <div class="flex space-x-2 mb-2">
+      <input id="userInput" type="text" placeholder="Ask Healthbuddy anything..." class="flex-1 border rounded-xl p-3 focus:outline-none">
+      <button onclick="sendMessage()" class="bg-blue-600 text-white px-4 py-2 rounded-xl">Send</button>
+    </div>
+
+    <h2 class="text-lg font-semibold text-gray-700 mt-4">📅 Upcoming Appointments</h2>
+    <ul id="appointments" class="list-disc ml-6 text-gray-600"></ul>
+  </div>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const userInput = document.getElementById("userInput");
+    const appointments = document.getElementById("appointments");
+    let apiKey = "";
+    let memory = [];
+
+    function addMessage(sender, text) {
+      const msg = document.createElement("div");
+      msg.className = sender === "user" ? "text-right mb-2" : "text-left mb-2";
+      msg.innerHTML = `<span class="inline-block px-3 py-2 rounded-2xl ${sender === "user" ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}">${text}</span>`;
+      chat.appendChild(msg);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function addTyping() {
+      const typing = document.createElement("div");
+      typing.id = "typing";
+      typing.className = "typing";
+      typing.textContent = "Healthbuddy is thinking...";
+      chat.appendChild(typing);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function removeTyping() {
+      const t = document.getElementById("typing");
+      if (t) t.remove();
+    }
+
+    function addAppointment(text) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      appointments.appendChild(li);
+    }
+
+    const rules = [
+      { keywords: ["fever", "temperature"], reply: "It sounds like you might have a fever. Stay hydrated, rest, and monitor your temperature. You may take Paracetamol. If it stays high, please see a doctor." },
+      { keywords: ["headache"], reply: "Headaches may be due to dehydration, stress, or lack of sleep. Drink water, rest, and if persistent, consult a doctor. Paracetamol can help relieve pain." },
+      { keywords: ["cold", "cough"], reply: "For a common cold, rest, drink warm fluids, and consider steam inhalation. For cough, honey with warm water can help. Consult a doctor if severe." },
+      { keywords: ["stomach", "diarrhea"], reply: "Stay hydrated and consider ORS. Eat light meals. If severe pain, consult a doctor immediately." },
+      { keywords: ["pain"], reply: "For mild pain, Paracetamol can be used. If pain is severe or persistent, please consult a doctor." },
+      { keywords: ["diet", "weight loss"], reply: "Eat more fruits, vegetables, and lean proteins. Reduce sugary and oily food. Would you like me to suggest a simple meal plan?" },
+      { keywords: ["exercise", "workout"], reply: "Regular walking, yoga, or simple cardio improves health. Aim for at least 30 minutes daily." },
+      { keywords: ["anxiety", "stress"], reply: "Try deep breathing, meditation, or journaling. If frequent, consult a professional." },
+      { keywords: ["sleep", "insomnia"], reply: "Maintain a consistent sleep schedule, reduce screen time before bed, and avoid caffeine late in the day." },
+      { keywords: ["book", "appointment"], reply: "Sure, please tell me the doctor type and time (e.g., 'Book dentist tomorrow 5pm')." }
+    ];
+
+    async function callOpenAI(prompt) {
+      if (!apiKey) {
+        return "⚠️ To get deeper answers, please add your OpenAI API key in the code.";
+      }
+      try {
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: memory.concat([{ role: "user", content: prompt }]),
+          }),
+        });
+        const data = await response.json();
+        return data.choices[0].message.content;
+      } catch (e) {
+        return "❌ There was an error calling AI.";
+      }
+    }
+
+    async function sendMessage() {
+      const text = userInput.value.trim();
+      if (!text) return;
+      addMessage("user", text);
+      userInput.value = "";
+      memory.push({ role: "user", content: text });
+      addTyping();
+
+      let reply = null;
+      if (text.toLowerCase().includes("book")) {
+        reply = "✅ Appointment booked: " + text;
+        addAppointment(text);
+      } else {
+        for (let rule of rules) {
+          if (rule.keywords.some(k => text.toLowerCase().includes(k))) {
+            reply = rule.reply;
+            break;
+          }
+        }
+      }
+
+      if (!reply) {
+        reply = await callOpenAI(text);
+      }
+
+      removeTyping();
+      addMessage("bot", reply);
+      memory.push({ role: "assistant", content: reply });
+    }
+
+    window.onload = () => {
+      addMessage("bot", "👋 Hi, I'm Healthbuddy. Ask me about symptoms, medicines, or book an appointment.");
+    }
+  </script>
+</body>
+</html>
